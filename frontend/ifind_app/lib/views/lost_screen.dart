@@ -95,9 +95,11 @@ class _LostScreenState extends State<LostScreen> {
     );
     if (mounted) {
       if (!result['success']) {
+        final isValidationErr = result['status_code'] == 422;
+        final isVerifyErr = result['verification_required'] == true;
         setState(() {
           _isSearching = false;
-          _selectedDistrict = null;
+          if (isValidationErr) _selectedDistrict = null;
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -107,6 +109,7 @@ class _LostScreenState extends State<LostScreen> {
             ),
             backgroundColor: Colors.red.shade800,
             behavior: SnackBarBehavior.floating,
+            duration: Duration(seconds: isVerifyErr ? 4 : 3),
           ),
         );
       } else {
@@ -117,6 +120,16 @@ class _LostScreenState extends State<LostScreen> {
         });
       }
     }
+  }
+
+  void _clearFilters() {
+    _searchController.clear();
+    setState(() {
+      _selectedDistrict = null;
+      _selectedCategory = null;
+      _hasSearched = false;
+      _searchResults = [];
+    });
   }
 
   @override
@@ -343,33 +356,7 @@ class _LostScreenState extends State<LostScreen> {
               ),
             )
           else if (_searchResults.isEmpty)
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 64),
-                child: Column(
-                  children: [
-                    const Text('🔍', style: TextStyle(fontSize: 48)),
-                    const SizedBox(height: 12),
-                    Text(
-                      'No items found',
-                      style: GoogleFonts.manrope(
-                        color: _kSlate400,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Try different search terms',
-                      style: GoogleFonts.manrope(
-                        color: _kSlate500,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            )
+            LostSearchEmptyState(onClearFilters: _clearFilters)
           else
             ..._searchResults.map((item) => _ItemCard(item: item)),
         ],
@@ -423,6 +410,65 @@ class _LostScreenState extends State<LostScreen> {
         else
           ..._recentItems.map((item) => _ItemCard(item: item)),
       ],
+    );
+  }
+}
+
+// ─── Search Empty State (US10) ───────────────────────────────────────────────
+class LostSearchEmptyState extends StatelessWidget {
+  const LostSearchEmptyState({super.key, this.onClearFilters});
+
+  final VoidCallback? onClearFilters;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 56, horizontal: 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.search_off_rounded,
+              color: _kSlate400,
+              size: 52,
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'No matching items found',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Try adjusting your keywords or filters.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: _kSlate500,
+                fontSize: 14,
+              ),
+            ),
+            if (onClearFilters != null) ...[
+              const SizedBox(height: 14),
+              TextButton(
+                onPressed: onClearFilters,
+                child: const Text(
+                  'Clear filters',
+                  style: TextStyle(
+                    color: _kPrimary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

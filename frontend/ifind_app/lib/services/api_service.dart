@@ -20,6 +20,49 @@ class ApiService {
     sendTimeout: const Duration(seconds: 60),
   ));
 
+  static String? _extractDetail(dynamic responseData) {
+    dynamic data = responseData;
+    if (data is String && data.trim().isNotEmpty) {
+      try {
+        data = jsonDecode(data);
+      } catch (_) {
+        return data.trim();
+      }
+    }
+    if (data is Map && data['detail'] != null) {
+      final raw = data['detail'].toString().trim();
+      if (raw.isNotEmpty) return raw;
+    }
+    return null;
+  }
+
+  static bool isVerificationError(int? statusCode, dynamic responseData) {
+    if (statusCode == 403) return true;
+    final detail = _extractDetail(responseData)?.toLowerCase() ?? '';
+    return detail.contains('verify your email') ||
+        detail.contains('national id') ||
+        detail.contains('not verified');
+  }
+
+  static String formatErrorMessage(
+    int? statusCode,
+    dynamic responseData, {
+    required String fallback,
+  }) {
+    final detail = _extractDetail(responseData);
+    if (isVerificationError(statusCode, responseData)) {
+      final lower = detail?.toLowerCase() ?? '';
+      if (lower.contains('email')) {
+        return 'Please verify your email address before continuing.';
+      }
+      if (lower.contains('national id') || lower.contains('id')) {
+        return 'Your National ID is not verified yet. Please complete National ID verification to post or search items.';
+      }
+      return 'Your account is not fully verified. Please complete email and National ID verification to continue.';
+    }
+    return (detail != null && detail.isNotEmpty) ? detail : fallback;
+  }
+
   Future<bool> pingServer() async {
     try {
       print('Pinging $baseUrl/ping ...');
@@ -378,14 +421,19 @@ class ApiService {
       return {'success': true, 'data': data.cast<Map<String, dynamic>>()};
     } on DioException catch (e) {
       if (e.response != null) {
-        final data = e.response!.data;
-        final detail = (data is Map)
-            ? (data['detail'] ?? 'Search failed')
-            : 'Search failed';
+        final statusCode = e.response!.statusCode;
+        final rawData = e.response!.data;
+        final error = formatErrorMessage(
+          statusCode,
+          rawData,
+          fallback: 'Search failed',
+        );
         return {
           'success': false,
           'data': <Map<String, dynamic>>[],
-          'error': detail.toString()
+          'status_code': statusCode,
+          'verification_required': isVerificationError(statusCode, rawData),
+          'error': error,
         };
       }
       return {

@@ -10,6 +10,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../services/api_service.dart';
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Constants
 // ─────────────────────────────────────────────────────────────────────────────
@@ -253,11 +255,15 @@ class _FoundScreenState extends State<FoundScreen> {
         }
       }
     } on DioException catch (e) {
+      final statusCode = e.response?.statusCode;
       final data = e.response?.data;
-      final msg = (data is Map)
-          ? (data['detail'] ?? 'Submission failed')
-          : 'Submission failed';
-      _snackbar(msg.toString());
+      final msg = ApiService.formatErrorMessage(
+        statusCode,
+        data,
+        fallback: 'Submission failed',
+      );
+      final isVerifyErr = ApiService.isVerificationError(statusCode, data);
+      _snackbar(msg, duration: Duration(seconds: isVerifyErr ? 4 : 3));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -282,7 +288,11 @@ class _FoundScreenState extends State<FoundScreen> {
 
   // ── Snackbar helper ────────────────────────────────────────────────────────
 
-  void _snackbar(String message, {bool success = false}) {
+  void _snackbar(
+    String message, {
+    bool success = false,
+    Duration duration = const Duration(seconds: 3),
+  }) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -290,6 +300,7 @@ class _FoundScreenState extends State<FoundScreen> {
         backgroundColor:
             success ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
         behavior: SnackBarBehavior.floating,
+        duration: duration,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         margin: const EdgeInsets.all(16),
       ),
