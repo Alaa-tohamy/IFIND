@@ -58,21 +58,15 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
   Future<void> _loadChats() async {
     final chats = await _chatController.getUserChats();
+    if (!mounted) return;
     final seenIds = await BadgeService.getSeenChatIds();
+    if (!mounted) return;
 
     // Per-chat unread counts so each row can show "user X has N new messages".
-    final unreadByChat = <String, int>{};
+    final unreadByChat = await BadgeService.getUnreadCountsByChat(chats);
     var totalUnread = 0;
-    for (final chat in chats) {
-      final id = (chat['chat_id'] ?? chat['id'])?.toString() ?? '';
-      if (id.isEmpty) continue;
-      final current = (chat['message_count'] as int?) ?? 0;
-      final seen = await BadgeService.getSeenCount(id);
-      final delta = current - seen;
-      if (delta > 0) {
-        unreadByChat[id] = delta;
-        totalUnread += delta;
-      }
+    for (final delta in unreadByChat.values) {
+      totalUnread += delta;
     }
 
     if (mounted) {
@@ -107,13 +101,15 @@ class _ChatListScreenState extends State<ChatListScreen> {
     // both the blue NEW pill (per-user) and the red nav-bar counter
     // (per-message) clear instantly.
     if (chatId.isNotEmpty) {
-      final msgCount = (chat['message_count'] as int?) ?? 0;
-      await BadgeService.saveSeenChatId(chatId);
-      await BadgeService.saveSeenCount(chatId, msgCount);
+      final msgCount = BadgeService.parseMessageCount(chat['message_count']);
+      await BadgeService.markChatOpened(chatId, msgCount, chats: _chats);
       if (mounted) {
-        setState(() => _seenIds = {..._seenIds, chatId});
-        BadgeService.badgeCount.value =
-            await BadgeService.getUnreadMessageCount(_chats);
+        final updatedUnread = Map<String, int>.from(_unreadByChat)
+          ..remove(chatId);
+        setState(() {
+          _seenIds = {..._seenIds, chatId};
+          _unreadByChat = updatedUnread;
+        });
       }
     }
 
@@ -212,11 +208,27 @@ class _ChatListScreenState extends State<ChatListScreen> {
                               ),
                             ),
                             onDismissed: (_) async {
-                              setState(() => _chats.removeAt(i));
+                              final msgCount = BadgeService.parseMessageCount(
+                                  chat['message_count']);
+                              setState(() {
+                                if (chatId.isNotEmpty) {
+                                  _chats.removeWhere((c) =>
+                                      (c['chat_id'] ?? c['id'])?.toString() ==
+                                      chatId);
+                                  _unreadByChat =
+                                      Map<String, int>.from(_unreadByChat)
+                                        ..remove(chatId);
+                                } else if (i >= 0 && i < _chats.length) {
+                                  _chats.removeAt(i);
+                                }
+                              });
                               await _chatController.deleteChat(chatId);
                               if (chatId.isNotEmpty) {
                                 await BadgeService.saveSeenChatId(chatId);
+                                await BadgeService.saveSeenCount(
+                                    chatId, msgCount);
                               }
+                              if (!mounted) return;
                               await _loadChats();
                             },
                             child: _ChatRow(

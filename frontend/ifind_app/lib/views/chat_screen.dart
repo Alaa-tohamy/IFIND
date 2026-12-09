@@ -131,7 +131,9 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _markSeen() async {
     await BadgeService.saveSeenCount(widget.chatId, _messages.length);
     final chats = await _chatController.getUserChats();
+    if (!mounted) return;
     final unread = await BadgeService.getUnreadMessageCount(chats);
+    if (!mounted) return;
     BadgeService.badgeCount.value = unread;
   }
 

@@ -213,15 +213,16 @@ class _NavItem extends StatelessWidget {
                         top: -4,
                         right: -6,
                         child: Container(
-                          width: 16,
-                          height: 16,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFFE24B4A),
-                            shape: BoxShape.circle,
+                          constraints:
+                              const BoxConstraints(minWidth: 16, minHeight: 16),
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE24B4A),
+                            borderRadius: BorderRadius.circular(8),
                           ),
                           child: Center(
                             child: Text(
-                              '$unreadCount',
+                              unreadCount > 99 ? '99+' : '$unreadCount',
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 10,
